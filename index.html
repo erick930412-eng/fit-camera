@@ -303,7 +303,8 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(last);$('cop
 function stopLive(){live=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('cam').classList.remove('on');$('scr').classList.remove('on');$('cam').textContent='開相機';$('scr').textContent='分析分頁畫面'}
 async function startLive(getStream,btn){
   if(live){stopLive();return}
-  if(!model||busy)return;
+  if(!model){msg.textContent='模型還沒載入完成，請稍候；若一直失敗請重新整理頁面。';return}
+  if(busy)return;
   try{stream=await getStream()}catch(e){msg.textContent='無法取得畫面：'+(e.message||e.name)+'（需 https 網址並允許權限）';return}
   stream.getVideoTracks()[0].onended=stopLive;
   vid.removeAttribute('src');vid.srcObject=stream;vid.controls=false;$('empty').hidden=true;await vid.play();
@@ -324,7 +325,7 @@ $('scr').onclick=()=>{if(!navigator.mediaDevices?.getDisplayMedia){msg.textConte
 const seek=t=>new Promise(r=>{vid.onseeked=()=>r();vid.currentTime=t});
 $('file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  if(!model){msg.textContent='模型還在載入，請稍候。';return}
+  if(!model){msg.textContent='模型還沒載入完成，請稍候再選；若一直失敗請重新整理頁面。';return}
   if(busy)return;busy=true;stopLive();
   $('empty').hidden=true;vid.srcObject=null;vid.src=URL.createObjectURL(f);
   await new Promise(r=>vid.onloadeddata=r);
