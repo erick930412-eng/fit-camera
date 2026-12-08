@@ -127,7 +127,7 @@ header h1{font-size:clamp(26px,5vw,40px);font-weight:900}
 {
 const $=id=>document.getElementById(id);
 const vid=$('vid'),cv=$('cv'),cx=cv.getContext('2d'),msg=$('msg'),prog=$('prog');
-let mode='bike',model=null,inSize=192,busy=false,live=false,stream=null,crop=null,samples=[],tick=0,last='';
+let diag='',mode='bike',model=null,inSize=192,busy=false,live=false,stream=null,crop=null,samples=[],tick=0,last='';
 const store=(k,v)=>{try{v===undefined?v=localStorage.getItem('fit_'+k):localStorage.setItem('fit_'+k,v)}catch(e){}return v};
 for(const id of['ht','slow','mdl','facing']){const v=store(id);if(v)$(id).value=v;$(id).addEventListener('change',()=>store(id,$(id).value))}
 function setMode(m){mode=m;document.body.dataset.mode=m;document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m==m));samples=[];$('res').hidden=true;store('mode',m)}
@@ -196,14 +196,19 @@ function draw(k,W,H){
 // ---- 跑步分析 ----
 function analyzeRun(S){
   const J=SIDE[nearSide(S.map(f=>f.k))];
-  const F=S.filter(f=>ok(f.k,J.hip,J.kn,J.an));if(F.length<20)return null;
+  const F=S.filter(f=>ok(f.k,J.hip,J.kn)&&f.k[J.an].c>.1);
+  diag=`有效畫格 ${F.length}/${S.length}`;
+  if(F.length<20){diag+='（人或腳踝常偵測不到：靠近一點、光線亮一點、腳不要被擋）';return null}
   const P=(f,j)=>f.k[j];
   const dir=Math.sign(F.reduce((t,f)=>t+(f.k[0].x-P(f,J.ear).x),0))||1;
   const L=pct(F.map(f=>dist(P(f,J.hip),P(f,J.an))),.9);
-  const th=pct(F.map(f=>P(f,J.an).y),.95)-.05*L;
+  // 地面高度用前後 0.75 秒內「最低的那隻腳」動態估計，可容忍鏡頭移動與透視
+  const low=F.map(f=>{const o=J===SIDE.L?SIDE.R:SIDE.L,a=P(f,J.an).y,b=f.k[o.an].c>.1?f.k[o.an].y:a;return Math.max(a,b)});
+  const gr=F.map((f,i)=>{const w=[];for(let j=i;j>=0&&f.t-F[j].t<.75;j--)w.push(low[j]);for(let j=i+1;j<F.length&&F[j].t-f.t<.75;j++)w.push(low[j]);return pct(w,.9)});
   const seg=[];let st=-1;
-  F.forEach((f,i)=>{const on=P(f,J.an).y>th;if(on&&st<0)st=i;if((!on||i==F.length-1)&&st>=0){const e=on?i:i-1;if(e>st)seg.push([st,e]);st=-1}});
+  F.forEach((f,i)=>{const on=P(f,J.an).y>gr[i]-.08*L;if(on&&st<0)st=i;if((!on||i==F.length-1)&&st>=0){const e=on?i:i-1;if(e>=st)seg.push([st,e]);st=-1}});
   const steps=seg.filter(([a,b])=>a>0&&b<F.length-1);
+  diag+=`，近側腳觸地 ${steps.length} 次`;
   const dt=med(F.slice(1).map((f,i)=>f.t-F[i].t));
   const row=steps.map(([a,b])=>{
     const ic=F[a],hip=P(ic,J.hip),kn=P(ic,J.kn),an=P(ic,J.an);let peak=0;
@@ -216,6 +221,7 @@ function analyzeRun(S){
   const lean=med(F.filter(f=>P(f,J.sh).c>.2).map(f=>deg(Math.atan2(dir*(P(f,J.sh).x-P(f,J.hip).x),P(f,J.hip).y-P(f,J.sh).y))));
   const R={side:J===SIDE.L?'L':'R',n:row.length,cad:sd.length?120/med(sd):NaN,lean,vo:med(vo)};
   for(const k of['shin','kic','peak','over','gct'])R[k]=med(row.map(r=>r[k]));
+  if(R.n<2)diag+='（需要至少 2 次完整觸地：錄久一點，或確認腳底沒被跑步機/地面邊框擋住）';
   return R.n>=2?R:null;
 }
 
@@ -351,7 +357,7 @@ $('file').onchange=async e=>{
   prog.style.width='0';busy=false;vid.controls=true;
   const R=analyze(samples);
   if(R){show(R,'影片結果：'+f.name);msg.textContent='完成。可拖動影片檢查骨架是否貼合。';$('res').scrollIntoView({behavior:'smooth'})}
-  else msg.textContent=mode=='bike'?'偵測到的踩踏圈數太少：確認正側面、腳踝清楚可見、至少踩 5 圈。':'偵測到的觸地太少：確認正側面、全身入鏡、腳沒被擋住。';
+  else msg.textContent=mode=='bike'?'偵測到的踩踏圈數太少：確認正側面、腳踝清楚可見、至少踩 5 圈。':'偵測到的觸地太少。'+diag;
 };
 vid.addEventListener('seeked',async()=>{if(!busy&&model&&!live&&vid.videoWidth){const k=await detect(vid.videoWidth,vid.videoHeight);draw(k,vid.videoWidth,vid.videoHeight)}});
 }
