@@ -140,7 +140,12 @@ async function loadModel(){
   try{
     await tf.ready();
     const name=$('mdl').value;
-    model=await tf.loadGraphModel(`movenet-${name}.json`,{onProgress:p=>{prog.style.width=p*100+'%';msg.textContent='載入姿勢模型 '+Math.round(p*100)+'%'}});
+    const mj=await (await fetch(`movenet-${name}.json`)).json();
+    const W=mj.weightsManifest[0],TOTAL={lightning:4650216,thunder:12477112}[name];
+    const rd=(await fetch(W.paths[0])).body.getReader(),parts=[];let got=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const p=Math.min(1,got/TOTAL);prog.style.width=p*100+'%';msg.textContent='載入姿勢模型 '+Math.round(p*100)+'%'}
+    const buf=await new Blob(parts).arrayBuffer();
+    model=await tf.loadGraphModel(tf.io.fromMemory({modelTopology:mj.modelTopology,weightSpecs:W.weights,weightData:buf,format:mj.format,generatedBy:mj.generatedBy,convertedBy:mj.convertedBy}));
     inSize=model.inputs[0].shape[1]||192;
     tf.tidy(()=>model.execute(tf.zeros([1,inSize,inSize,3],'int32')));
     prog.style.width='0';msg.textContent='就緒：開相機、分析分頁畫面，或選一段影片。';
