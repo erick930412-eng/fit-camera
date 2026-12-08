@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fit 攝影機｜自行車＋跑步</title>
+<meta name="description" content="瀏覽器內即時姿勢分析：自行車 bike fit 與跑步跑姿。影片只在你的裝置上運算，不上傳。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ec,#15171b);--ink:light-dark(#17191d,#eeeae4);--card:light-dark(#fff,#1e2126);--line:light-dark(#ddd6cc,#2e3238);--acc:#d9472b;--ok:light-dark(#1d7a46,#4cc38a);--warn:light-dark(#b8580f,#f0a04b);--mute:light-dark(#5d6168,#a2a6ad)}
+body[data-mode=bike]{--acc:#1f6fd1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(16px,3.5vw,40px) max(4vw,14px)}.wrap{max-width:1180px;margin:0 auto}
+h1,h2{line-height:1.1;margin:0}h2{font-size:22px;margin-bottom:12px}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+button{cursor:pointer}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+header{background:var(--acc);color:#fff;transition:background .3s}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header h1{font-size:clamp(26px,5vw,40px);font-weight:900}
+.seg{display:flex;background:rgba(0,0,0,.18);border-radius:12px;padding:4px;gap:4px}
+.seg button{border:0;background:transparent;color:#fff;font-weight:700;min-width:96px}
+.seg button.on{background:#fff;color:var(--acc)}
+.stage{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;align-items:start}
+.view{position:relative;background:#0c0d10;border-radius:14px;overflow:hidden;aspect-ratio:16/10;display:grid;place-items:center}
+.view video,.view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.empty{color:#c9ccd1;text-align:center;padding:20px;z-index:1}
+.ctl{display:grid;gap:10px}
+.btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.btns>*{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:4px 6px}
+.pick{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:8px}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+#msg{color:var(--mute);font-size:14px;min-height:1.5em}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:2px}
+.m b{font-size:clamp(26px,4.5vw,34px);font-weight:900;line-height:1.1;white-space:nowrap}
+.m small{color:var(--mute);font-size:13px}.m .t{font-size:14px}
+.m[data-s=ok] .dot{color:var(--ok)}.m[data-s=warn] .dot{color:var(--warn)}
+.tips{margin:12px 0 0;padding-left:1.2em}.tips li{margin:6px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
+.two ol,.two ul{padding-left:1.2em;margin:0}.two li{margin:5px 0}
+.note{color:var(--mute);font-size:14px}
+[data-for]{display:none}body[data-mode=run] [data-for=run],body[data-mode=bike] [data-for=bike]{display:block}
+@media(max-width:780px){.stage{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body data-mode="bike">
+<header class="band"><div class="wrap">
+<h1>Fit 攝影機</h1>
+<div class="seg" role="tablist"><button data-m="bike" class="on">自行車</button><button data-m="run">跑步</button></div>
+</div></header>
+
+<section class="band"><div class="wrap stage">
+<div class="view"><video id="vid" playsinline muted></video><canvas id="cv"></canvas><div class="empty" id="empty">開啟相機，或選一段側拍影片<br><small>影片只在這台裝置上運算，不會上傳</small></div></div>
+<div class="ctl">
+<div class="btns">
+<button id="cam">開相機</button>
+<button id="scr">分析分頁畫面</button>
+<label class="pick">選擇影片<input type="file" id="file" accept="video/*"></label>
+</div>
+<div class="row"><span>相機</span><select id="facing"><option value="environment">後鏡頭</option><option value="user">前鏡頭</option></select></div>
+<div class="row"><span>模型</span><select id="mdl"><option value="lightning">標準（較快）</option><option value="thunder">精細（較準）</option></select></div>
+<div class="row"><span>影片類型</span><select id="slow"><option value="1">一般速度</option><option value="4">慢動作 120fps</option><option value="8">慢動作 240fps</option></select></div>
+<div class="row"><span>身高 cm</span><input id="ht" type="number" inputmode="numeric" min="120" max="220" value="170"></div>
+<div class="bar"><i id="prog"></i></div>
+<div id="msg">載入姿勢模型中…</div>
+</div>
+</div></section>
+
+<section class="band" id="res" hidden><div class="wrap">
+<h2 id="rtitle">結果</h2>
+<div class="score" id="score"></div>
+<ul class="tips" id="tips"></ul>
+<p><button id="copy">複製結果文字</button></p>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap two">
+<div data-for="bike"><h2>自行車：怎麼拍</h2><ol>
+<li>車架上訓練台，手機固定在<strong>髖部高度</strong>、正側面，整台車和人都入鏡。</li>
+<li>以平常騎乘的出力踩 1 分鐘再開始看數字；建議用最近 15 圈的結果。</li>
+<li>只分析靠鏡頭那一側；左右各拍一次。</li>
+<li>一次只調一個地方（例如坐墊高度），調完重測。</li>
+</ol>
+<p class="note">影片量不到：卡鞋位置、鞋墊、柔軟度、舊傷、長短腳、坐骨寬度。有疼痛請找專業 fitter 或物理治療師。</p></div>
+<div data-for="run"><h2>跑步：怎麼拍</h2><ol>
+<li>手機橫放、固定在<strong>髖部高度</strong>，正側面距離約 3 公尺，全身入鏡。</li>
+<li>跑步機用平常配速跑穩 1 分鐘再看數字。</li>
+<li>能開慢動作就錄影再分析，觸地時間和著地角度會準很多。</li>
+<li>只分析靠鏡頭那隻腳；左右各拍一次。</li>
+</ol>
+<p class="note">影片量不到：著地型態（腳跟/前掌）、骨盆左右擺動、足弓與鞋、柔軟度、舊傷。</p></div>
+<div><h2>判讀</h2><ul>
+<li data-for="bike"><strong>膝伸展角</strong>：踩到最下方時膝蓋的角度，研究支持約 140–150°；太大代表坐墊偏高，太小偏低。建議的毫米數是依你的身高與腿長推算的方向參考。</li>
+<li data-for="bike"><strong>髖角、軀幹角、手肘角</strong>屬業界慣例，只當起點參考。軀幹角是肩—髖連線相對水平。</li>
+<li data-for="run"><strong>著地小腿角度</strong>大於約 10° 通常代表跨步過大；同配速提高步頻 5–10% 常能改善。</li>
+<li>參考範圍不是標準答案，舒適與不痛優先。</li>
+</ul></div>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const vid=$('vid'),cv=$('cv'),cx=cv.getContext('2d'),msg=$('msg'),prog=$('prog');
+let mode='bike',model=null,inSize=192,busy=false,live=false,stream=null,crop=null,samples=[],tick=0,last='';
+const store=(k,v)=>{try{v===undefined?v=localStorage.getItem('fit_'+k):localStorage.setItem('fit_'+k,v)}catch(e){}return v};
+for(const id of['ht','slow','mdl','facing']){const v=store(id);if(v)$(id).value=v;$(id).addEventListener('change',()=>store(id,$(id).value))}
+function setMode(m){mode=m;document.body.dataset.mode=m;document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m==m));samples=[];$('res').hidden=true;store('mode',m)}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+setMode(store('mode')||'bike');
+
+// ---- 模型 ----
+async function loadModel(){
+  model=null;msg.textContent='載入姿勢模型中…';
+  try{
+    await tf.ready();
+    const name=$('mdl').value;
+    model=await tf.loadGraphModel(`movenet-${name}.json`,{onProgress:p=>{prog.style.width=p*100+'%';msg.textContent='載入姿勢模型 '+Math.round(p*100)+'%'}});
+    inSize=model.inputs[0].shape[1]||192;
+    tf.tidy(()=>model.execute(tf.zeros([1,inSize,inSize,3],'int32')));
+    prog.style.width='0';msg.textContent='就緒：開相機、分析分頁畫面，或選一段影片。';
+  }catch(e){msg.textContent='模型載入失敗：'+e.message}
+}
+$('mdl').addEventListener('change',loadModel);loadModel();
+
+// ---- 偵測 ----
+async function detect(W,H){
+  if(!crop)crop={x:W/2,y:H/2,s:Math.max(W,H)};
+  const {x,y,s}=crop;
+  const out=tf.tidy(()=>{
+    const img=tf.browser.fromPixels(vid).toFloat().expandDims(0);
+    return model.execute(tf.image.cropAndResize(img,[[(y-s/2)/H,(x-s/2)/W,(y+s/2)/H,(x+s/2)/W]],[0],[inSize,inSize]).toInt());
+  });
+  const d=await out.data();out.dispose();
+  const k=[];for(let i=0;i<17;i++)k.push({y:y-s/2+d[i*3]*s,x:x-s/2+d[i*3+1]*s,c:d[i*3+2]});
+  const g=k.filter(p=>p.c>.25);
+  if(g.length>=6){const xs=g.map(p=>p.x),ys=g.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);crop={x:(x0+x1)/2,y:(y0+y1)/2,s:Math.max(x1-x0,y1-y0)*1.45}}
+  else crop=null;
+  return k;
+}
+
+// ---- 幾何 ----
+const deg=r=>r*180/Math.PI,rad=d=>d*Math.PI/180;
+const ang=(a,b,c)=>{const u=[a.x-b.x,a.y-b.y],v=[c.x-b.x,c.y-b.y];return deg(Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/(Math.hypot(...u)*Math.hypot(...v)||1)))))};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const med=a=>{a=a.filter(isFinite);if(!a.length)return NaN;const s=[...a].sort((p,q)=>p-q),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const pct=(a,p)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]};
+const SIDE={L:{sh:5,el:7,wr:9,hip:11,kn:13,an:15,ear:3},R:{sh:6,el:8,wr:10,hip:12,kn:14,an:16,ear:4}};
+const nearSide=fs=>{const sc=s=>fs.reduce((t,k)=>t+k[SIDE[s].hip].c+k[SIDE[s].kn].c+k[SIDE[s].an].c,0);return sc('L')>=sc('R')?'L':'R'};
+const ok=(k,...j)=>j.every(i=>k[i].c>.2);
+
+function draw(k,W,H){
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  cx.clearRect(0,0,W,H);
+  const J=SIDE[nearSide([k])],lw=Math.max(3,W/260);
+  const segs=[[J.sh,J.hip],[J.hip,J.kn],[J.kn,J.an]];if(mode=='bike')segs.push([J.sh,J.el],[J.el,J.wr]);
+  cx.lineWidth=lw;cx.lineCap='round';cx.strokeStyle=mode=='bike'?'#4aa3ff':'#ff6a3d';
+  for(const[a,b]of segs)if(ok(k,a,b)){cx.beginPath();cx.moveTo(k[a].x,k[a].y);cx.lineTo(k[b].x,k[b].y);cx.stroke()}
+  cx.fillStyle='#fff';for(const[a]of segs.concat([[J.an],[J.wr]]))if(k[a].c>.2){cx.beginPath();cx.arc(k[a].x,k[a].y,lw*1.5,0,7);cx.fill()}
+  cx.font=`700 ${Math.round(W/30)}px sans-serif`;cx.lineWidth=lw;cx.strokeStyle='#000';
+  const lab=(p,t)=>{cx.strokeText(t,p.x+lw*4,p.y);cx.fillText(t,p.x+lw*4,p.y)};
+  if(ok(k,J.hip,J.kn,J.an))lab(k[J.kn],Math.round(ang(k[J.hip],k[J.kn],k[J.an]))+'°');
+  if(mode=='bike'&&ok(k,J.sh,J.hip,J.kn))lab(k[J.hip],Math.round(ang(k[J.sh],k[J.hip],k[J.kn]))+'°');
+}
+
+// ---- 跑步分析 ----
+function analyzeRun(S){
+  const J=SIDE[nearSide(S.map(f=>f.k))];
+  const F=S.filter(f=>ok(f.k,J.hip,J.kn,J.an));if(F.length<20)return null;
+  const P=(f,j)=>f.k[j];
+  const dir=Math.sign(F.reduce((t,f)=>t+(f.k[0].x-P(f,J.ear).x),0))||1;
+  const L=pct(F.map(f=>dist(P(f,J.hip),P(f,J.an))),.9);
+  const th=pct(F.map(f=>P(f,J.an).y),.95)-.05*L;
+  const seg=[];let st=-1;
+  F.forEach((f,i)=>{const on=P(f,J.an).y>th;if(on&&st<0)st=i;if((!on||i==F.length-1)&&st>=0){const e=on?i:i-1;if(e>st)seg.push([st,e]);st=-1}});
+  const steps=seg.filter(([a,b])=>a>0&&b<F.length-1);
+  const dt=med(F.slice(1).map((f,i)=>f.t-F[i].t));
+  const row=steps.map(([a,b])=>{
+    const ic=F[a],hip=P(ic,J.hip),kn=P(ic,J.kn),an=P(ic,J.an);let peak=0;
+    for(let i=a;i<=b;i++)peak=Math.max(peak,180-ang(P(F[i],J.hip),P(F[i],J.kn),P(F[i],J.an)));
+    return{t:ic.t,shin:deg(Math.atan2(dir*(an.x-kn.x),an.y-kn.y)),kic:180-ang(hip,kn,an),peak,over:dir*(an.x-hip.x)/L*100,gct:(F[b].t-ic.t+dt)*1000};
+  });
+  const sd=row.slice(1).map((r,i)=>r.t-row[i].t).filter(x=>x>.4&&x<1.6);
+  const cm=(.49*(+$('ht').value||170))/L,vo=[];
+  for(let i=1;i<steps.length;i++){const ys=F.slice(steps[i-1][0],steps[i][0]+1).map(f=>P(f,J.hip).y);vo.push((Math.max(...ys)-Math.min(...ys))*cm)}
+  const lean=med(F.filter(f=>P(f,J.sh).c>.2).map(f=>deg(Math.atan2(dir*(P(f,J.sh).x-P(f,J.hip).x),P(f,J.hip).y-P(f,J.sh).y))));
+  const R={side:J===SIDE.L?'L':'R',n:row.length,cad:sd.length?120/med(sd):NaN,lean,vo:med(vo)};
+  for(const k of['shin','kic','peak','over','gct'])R[k]=med(row.map(r=>r[k]));
+  return R.n>=2?R:null;
+}
+
+// ---- 自行車分析 ----
+function analyzeBike(S){
+  const J=SIDE[nearSide(S.map(f=>f.k))];
+  const F=S.filter(f=>ok(f.k,J.hip,J.kn,J.an));if(F.length<20)return null;
+  const P=(f,j)=>f.k[j];
+  const K=F.map(f=>ang(P(f,J.hip),P(f,J.kn),P(f,J.an)));
+  const Ks=K.map((v,i)=>(K[Math.max(0,i-1)]+v+K[Math.min(K.length-1,i+1)])/3);
+  const mid=med(Ks),pk=[];
+  for(let i=0;i<F.length;i++){
+    if(Ks[i]<mid)continue;let isMax=true;
+    for(let j=i-1;j>=0&&F[i].t-F[j].t<.25;j--)if(Ks[j]>Ks[i]){isMax=false;break}
+    if(isMax)for(let j=i+1;j<F.length&&F[j].t-F[i].t<.25;j++)if(Ks[j]>=Ks[i]){isMax=false;break}
+    if(isMax)pk.push(i);
+  }
+  if(pk.length<3)return null;
+  const use=pk.slice(-16),revs=use.slice(1).map((p,i)=>[use[i],p]);
+  const ext=med(use.map(i=>Math.max(K[Math.max(0,i-1)],K[i],K[Math.min(K.length-1,i+1)])));
+  const hipMin=med(revs.map(([a,b])=>{let m=180;for(let i=a;i<=b;i++)if(ok(F[i].k,J.sh))m=Math.min(m,ang(P(F[i],J.sh),P(F[i],J.hip),P(F[i],J.kn)));return m<180?m:NaN}));
+  const W=F.slice(use[0]);
+  const torso=med(W.filter(f=>ok(f.k,J.sh)).map(f=>deg(Math.atan2(P(f,J.hip).y-P(f,J.sh).y,Math.abs(P(f,J.sh).x-P(f,J.hip).x)))));
+  const elbow=med(W.filter(f=>ok(f.k,J.sh,J.el,J.wr)).map(f=>ang(P(f,J.sh),P(f,J.el),P(f,J.wr))));
+  const rpm=60/med(revs.map(([a,b])=>F[b].t-F[a].t));
+  const t=med(F.map(f=>dist(P(f,J.hip),P(f,J.kn)))),s=med(F.map(f=>dist(P(f,J.kn),P(f,J.an))));
+  const mmPx=(.49*(+$('ht').value||170)*10)/(t+s);
+  const reach=th=>Math.sqrt(t*t+s*s-2*t*s*Math.cos(rad(th)));
+  const target=ext<140?140:ext>150?150:ext;
+  const saddle=(reach(target)-reach(ext))*mmPx;
+  return{side:J===SIDE.L?'L':'R',n:revs.length,ext,hipMin,torso,elbow,rpm,saddle,saddleLo:(reach(140)-reach(ext))*mmPx,saddleHi:(reach(150)-reach(ext))*mmPx};
+}
+
+const REF={
+ run:[
+  {k:'cad',n:'步頻',u:'步/分',f:0,lo:160,hi:190,r:'常見 160–180'},
+  {k:'shin',n:'著地小腿角度',u:'°',f:1,lo:-3,hi:10,r:'約 0–10°'},
+  {k:'over',n:'著地點在髖前方',u:'% 腿長',f:0,lo:-5,hi:25,r:'越小越接近身體下方'},
+  {k:'kic',n:'著地膝彎曲',u:'°',f:0,lo:12,hi:30,r:'約 15–25°'},
+  {k:'peak',n:'支撐期最大膝彎',u:'°',f:0,lo:33,hi:52,r:'約 35–50°'},
+  {k:'lean',n:'軀幹前傾',u:'°',f:1,lo:2,hi:12,r:'約 3–10°'},
+  {k:'gct',n:'觸地時間',u:'ms',f:0,lo:180,hi:320,r:'輕鬆跑約 200–300'},
+  {k:'vo',n:'垂直振幅（估）',u:'cm',f:1,lo:5,hi:11,r:'約 6–10'}],
+ bike:[
+  {k:'ext',n:'膝伸展角（最下方）',u:'°',f:0,lo:140,hi:150,r:'140–150°（研究支持）'},
+  {k:'hipMin',n:'最小髖角（最上方）',u:'°',f:0,lo:45,hi:80,r:'約 ≥45°（慣例）'},
+  {k:'torso',n:'軀幹角（相對水平）',u:'°',f:0,lo:30,hi:55,r:'公路約 35–50°（慣例）'},
+  {k:'elbow',n:'手肘角',u:'°',f:0,lo:145,hi:170,r:'約 150–165°（慣例）'},
+  {k:'rpm',n:'踏頻',u:'rpm',f:0,lo:75,hi:105,r:'常見 80–100'}]
+};
+
+function show(R,title){
+  $('res').hidden=false;$('rtitle').textContent=title;
+  const ref=REF[mode];
+  $('score').innerHTML=ref.map(m=>{const v=R[m.k],f=isFinite(v),s=!f?'':v>=m.lo&&v<=m.hi?'ok':'warn';
+    return `<div class="m" data-s="${s}"><span class="t">${m.n}</span><b>${f?v.toFixed(m.f):'—'} <small>${m.u}</small></b><small><span class="dot">●</span> 參考 ${m.r}</small></div>`}).join('');
+  const t=[];
+  if(mode=='bike'){
+    if(R.ext<140)t.push(`坐墊可能偏低：建議升高約 ${Math.round(R.saddle)} mm（落在 140–150° 約需 +${Math.round(R.saddleLo)} 到 +${Math.round(R.saddleHi)} mm）。每次調 3–5 mm 再重測。`);
+    else if(R.ext>150)t.push(`坐墊可能偏高：建議降低約 ${Math.round(-R.saddle)} mm（落在 140–150° 約需 ${Math.round(R.saddleHi)} 到 ${Math.round(R.saddleLo)} mm）。若踩踏時骨盆左右晃，也代表偏高。`);
+    else t.push('坐墊高度在 140–150° 範圍內，不建議再動。');
+    if(R.hipMin<45)t.push('最上方髖角偏小：大腿頂到軀幹，可考慮升高把手（stack）、縮短 reach，或改用較短曲柄。');
+    if(R.torso<30)t.push('軀幹很低：偏競賽姿勢，若下背或頸部不適，先升高把手。');
+    if(R.torso>55)t.push('軀幹偏直：舒適但迎風面積大，想更快可逐步降低把手。');
+    if(R.elbow>170)t.push('手肘幾乎打直：路面震動直接傳到肩頸，微彎手肘或縮短 reach。');
+    if(R.elbow<145)t.push('手肘彎很多：可能 reach 太短或把手太低。');
+    t.push(`使用最近 ${R.n} 圈（${R.side=='L'?'左':'右'}側，靠鏡頭）。毫米建議只算到腳踝，不含鞋底與卡鞋，僅供方向。`);
+  }else{
+    if(R.shin>10||R.over>25)t.push('跨步偏大：著地點在身體前方太遠。先用節拍器把步頻提高 5–10%，讓腳落在更靠近身體下方。');
+    if(R.cad<160)t.push('步頻偏低：同配速下提高 5%，跑 2–3 週再重拍。');
+    if(R.kic<12)t.push('著地時膝蓋太直：衝擊較多由膝關節承受，提高步頻通常會一起改善。');
+    if(R.lean<2)t.push('軀幹太直或後仰：想像從腳踝整體微微前傾，而不是彎腰。');
+    if(R.lean>12)t.push('軀幹前傾偏多：注意是否從腰部折彎。');
+    if(R.vo>11)t.push('上下起伏偏大：想著「往前推」而非「往上彈」，提高步頻也有幫助。');
+    if(t.length==0)t.push('各項都在常見範圍內，換另一側再拍一次比較左右。');
+    t.push(`分析 ${R.n} 次觸地（${R.side=='L'?'左':'右'}腳，靠鏡頭）。少於 6 次時數字較不穩。`);
+  }
+  $('tips').innerHTML=t.map(x=>`<li>${x}</li>`).join('');
+  last=title+'\n'+ref.map(m=>`${m.n}: ${isFinite(R[m.k])?R[m.k].toFixed(m.f):'—'} ${m.u}`).join('\n')+'\n'+t.join('\n');
+}
+const analyze=S=>(mode=='bike'?analyzeBike:analyzeRun)(S);
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(last);$('copy').textContent='已複製'}catch(e){$('copy').textContent='無法複製'}setTimeout(()=>$('copy').textContent='複製結果文字',1500)};
+
+// ---- 即時：相機 / 分頁 ----
+function stopLive(){live=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('cam').classList.remove('on');$('scr').classList.remove('on');$('cam').textContent='開相機';$('scr').textContent='分析分頁畫面'}
+async function startLive(getStream,btn){
+  if(live){stopLive();return}
+  if(!model||busy)return;
+  try{stream=await getStream()}catch(e){msg.textContent='無法取得畫面：'+(e.message||e.name)+'（需 https 網址並允許權限）';return}
+  stream.getVideoTracks()[0].onended=stopLive;
+  vid.removeAttribute('src');vid.srcObject=stream;vid.controls=false;$('empty').hidden=true;await vid.play();
+  live=true;crop=null;samples=[];btn.classList.add('on');btn.textContent='停止';
+  msg.textContent=mode=='bike'?'即時分析中：踩穩後每秒更新（最近 15 圈）':'即時分析中：跑穩後每秒更新（最近 10 秒）';
+  const step=async()=>{
+    if(!live)return;
+    const W=vid.videoWidth,H=vid.videoHeight;
+    if(W){const k=await detect(W,H);draw(k,W,H);const t=performance.now()/1000;samples.push({t,k});samples=samples.filter(s=>s.t>t-(mode=='bike'?14:10));
+      if(t-tick>1){tick=t;const R=analyze(samples);if(R)show(R,mode=='bike'?'即時結果（最近 15 圈）':'即時結果（最近 10 秒）')}}
+    vid.requestVideoFrameCallback?vid.requestVideoFrameCallback(step):requestAnimationFrame(step);
+  };step();
+}
+$('cam').onclick=()=>startLive(()=>navigator.mediaDevices.getUserMedia({video:{facingMode:$('facing').value,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:false}),$('cam'));
+$('scr').onclick=()=>{if(!navigator.mediaDevices?.getDisplayMedia){msg.textContent='這個瀏覽器不支援分頁擷取（手機通常不支援），請用電腦版 Chrome。';return}startLive(()=>navigator.mediaDevices.getDisplayMedia({video:{frameRate:60},audio:false}),$('scr'))};
+
+// ---- 影片逐格 ----
+const seek=t=>new Promise(r=>{vid.onseeked=()=>r();vid.currentTime=t});
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!model){msg.textContent='模型還在載入，請稍候。';return}
+  if(busy)return;busy=true;stopLive();
+  $('empty').hidden=true;vid.srcObject=null;vid.src=URL.createObjectURL(f);
+  await new Promise(r=>vid.onloadeddata=r);
+  const slow=+$('slow').value,W=vid.videoWidth,H=vid.videoHeight,end=Math.min(vid.duration,40);
+  crop=null;samples=[];
+  for(let t=0;t<end;t+=1/30){
+    await seek(t);const k=await detect(W,H);draw(k,W,H);samples.push({t:t/slow,k});
+    prog.style.width=t/end*100+'%';msg.textContent=`分析中 ${Math.round(t/end*100)}%`;
+  }
+  prog.style.width='0';busy=false;vid.controls=true;
+  const R=analyze(samples);
+  if(R){show(R,'影片結果：'+f.name);msg.textContent='完成。可拖動影片檢查骨架是否貼合。';$('res').scrollIntoView({behavior:'smooth'})}
+  else msg.textContent=mode=='bike'?'偵測到的踩踏圈數太少：確認正側面、腳踝清楚可見、至少踩 5 圈。':'偵測到的觸地太少：確認正側面、全身入鏡、腳沒被擋住。';
+};
+vid.addEventListener('seeked',async()=>{if(!busy&&model&&!live&&vid.videoWidth){const k=await detect(vid.videoWidth,vid.videoHeight);draw(k,vid.videoWidth,vid.videoHeight)}});
+}
+</script>
+</body>
+</html>
